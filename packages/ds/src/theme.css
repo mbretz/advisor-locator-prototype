@@ -1,0 +1,307 @@
+/*
+ * DS theme entry point. Consuming apps (`apps/storybook`, `apps/locator`)
+ * import this file once, ahead of any DS component usage:
+ *
+ *   @import "ds/src/theme.css";
+ *
+ * It wires the built token layer into the cascade and exposes the
+ * `color-intent-*` / `color-response-*` semantic tokens as Tailwind color
+ * utilities (bg-primary, text-critical-strong, etc). Every other token tier
+ * (component-*, surface-*, density-*, primitives-ref-*) stays available as
+ * plain CSS custom properties — components reference those directly via
+ * arbitrary values (e.g. `h-[var(--component-button-min-height)]`) rather
+ * than through @theme aliases, per the primitives -> semantic -> component
+ * tiering in docs/PLAN.md §1.2.
+ */
+
+@import 'tailwindcss';
+
+/*
+ * Explicit @source: Tailwind v4's automatic content-detection heuristic
+ * doesn't reliably find component files across a pnpm workspace boundary
+ * (this file lives in packages/ds, consumers importing it live in
+ * apps/storybook / apps/locator) — verified by inspecting the actual
+ * compiled dev-server output, which had zero generated utility classes
+ * (not even `.inline-flex`) despite Avatar.tsx using them. Declaring the
+ * source explicitly removes the guesswork.
+ */
+@source './components/**/*.{ts,tsx}';
+@source './internal/**/*.{ts,tsx}';
+@source './utils/**/*.{ts,tsx}';
+
+@import 'tokens/build/css/tokens.css';
+@import 'tokens/build/css/dark.css';
+@import 'tokens/build/css/density.css';
+
+/*
+ * `--semantic-content-font-family` (from `primitives.ref.font.family.text`,
+ * see the dated note in docs/PLAN.md §1.1) names a real variable font, so it
+ * needs an actual @font-face backing it — otherwise the token resolves to a
+ * font name no browser has, and every component silently falls back to its
+ * default sans-serif. `font-weight: 100 900` declares the full variable
+ * weight axis (this design system's type styles span 300-700, plus
+ * in-between synthetic weights like 450/525/575 — only reachable on a true
+ * variable font, not a handful of static cuts).
+ */
+@font-face {
+  font-family: 'DS Sans Text Var';
+  src: url('./assets/fonts/ds-sans-text-var.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+body {
+  font-family: var(--semantic-content-font-family), system-ui, sans-serif;
+}
+
+@theme {
+  /* color-intent: the primary/secondary/tertiary/neutral/disabled roles */
+  --color-primary: var(--color-intent-primary-base);
+  --color-primary-text: var(--color-intent-primary-text);
+  --color-primary-border: var(--color-intent-primary-border);
+  --color-primary-subtle: var(--color-intent-primary-subtle);
+  --color-primary-strong: var(--color-intent-primary-strong);
+  --color-primary-on: var(--color-intent-primary-on-base);
+
+  --color-secondary: var(--color-intent-secondary-base);
+  --color-secondary-text: var(--color-intent-secondary-text);
+  --color-secondary-border: var(--color-intent-secondary-border);
+  --color-secondary-subtle: var(--color-intent-secondary-subtle);
+  --color-secondary-strong: var(--color-intent-secondary-strong);
+  --color-secondary-on: var(--color-intent-secondary-on-base);
+
+  --color-tertiary: var(--color-intent-tertiary-base);
+  --color-tertiary-text: var(--color-intent-tertiary-text);
+  --color-tertiary-border: var(--color-intent-tertiary-border);
+  --color-tertiary-subtle: var(--color-intent-tertiary-subtle);
+  --color-tertiary-strong: var(--color-intent-tertiary-strong);
+  --color-tertiary-on: var(--color-intent-tertiary-on-base);
+
+  --color-neutral: var(--color-intent-neutral-base);
+  --color-neutral-text: var(--color-intent-neutral-text);
+  --color-neutral-border: var(--color-intent-neutral-border);
+  --color-neutral-subtle: var(--color-intent-neutral-subtle);
+  --color-neutral-strong: var(--color-intent-neutral-strong);
+  --color-neutral-on: var(--color-intent-neutral-on-base);
+
+  --color-disabled: var(--color-intent-disabled-base);
+  --color-disabled-text: var(--color-intent-disabled-text);
+  --color-disabled-subtle: var(--color-intent-disabled-subtle);
+  --color-disabled-strong: var(--color-intent-disabled-strong);
+
+  /* color-response: status/feedback roles (badges, alerts, form validation) */
+  --color-success: var(--color-response-success-base);
+  --color-success-on: var(--color-response-success-on-base);
+  --color-success-strong: var(--color-response-success-strong);
+  --color-success-subtle: var(--color-response-success-subtle);
+
+  --color-warning: var(--color-response-warning-base);
+  --color-warning-on: var(--color-response-warning-on-base);
+  --color-warning-strong: var(--color-response-warning-strong);
+  --color-warning-subtle: var(--color-response-warning-subtle);
+
+  --color-critical: var(--color-response-critical-base);
+  --color-critical-on: var(--color-response-critical-on-base);
+  --color-critical-strong: var(--color-response-critical-strong);
+  --color-critical-subtle: var(--color-response-critical-subtle);
+
+  --color-response-neutral: var(--color-response-neutral-base);
+  --color-response-neutral-on: var(--color-response-neutral-on-base);
+  --color-response-neutral-strong: var(--color-response-neutral-strong);
+  --color-response-neutral-subtle: var(--color-response-neutral-subtle);
+}
+
+/*
+ * Elevation & Shadows utilities. `semantic.elevation.*` (see
+ * packages/tokens/HAND_ADDED_TOKENS.md, "semantic.elevation") is a
+ * complete, component-agnostic set of 8 shadow recipes verified directly
+ * against the Styles library's own "Elevation & Shadows" effect styles —
+ * every consumer wants the exact same box-shadow value, not a per-component
+ * variant, so these are defined once here rather than composed inline (a
+ * multi-var, comma-separated box-shadow is a lot to hand-assemble and
+ * retype correctly in every component that needs one). `@utility`, not
+ * `@apply`: these set a single raw CSS property from custom properties,
+ * not a combination of other utility classes — `@apply` is for the latter.
+ * Deliberately not aliased through a `component.*` tier — see the
+ * HAND_ADDED_TOKENS.md entry for why these reference `--semantic-elevation-*`
+ * directly rather than a per-component passthrough token.
+ */
+@utility shadow-elevation-carved {
+  box-shadow: inset var(--semantic-elevation-carved-x)
+    var(--semantic-elevation-carved-y) var(--semantic-elevation-carved-blur)
+    var(--semantic-elevation-carved-spread)
+    var(--semantic-elevation-carved-color);
+}
+@utility shadow-elevation-settled {
+  box-shadow:
+    var(--semantic-elevation-settled-umbra-x)
+      var(--semantic-elevation-settled-umbra-y)
+      var(--semantic-elevation-settled-umbra-blur)
+      var(--semantic-elevation-settled-umbra-spread)
+      var(--semantic-elevation-settled-umbra-color),
+    var(--semantic-elevation-settled-penumbra-x)
+      var(--semantic-elevation-settled-penumbra-y)
+      var(--semantic-elevation-settled-penumbra-blur)
+      var(--semantic-elevation-settled-penumbra-spread)
+      var(--semantic-elevation-settled-penumbra-color);
+}
+@utility shadow-elevation-resting {
+  box-shadow:
+    var(--semantic-elevation-resting-umbra-x)
+      var(--semantic-elevation-resting-umbra-y)
+      var(--semantic-elevation-resting-umbra-blur)
+      var(--semantic-elevation-resting-umbra-spread)
+      var(--semantic-elevation-resting-umbra-color),
+    var(--semantic-elevation-resting-penumbra-x)
+      var(--semantic-elevation-resting-penumbra-y)
+      var(--semantic-elevation-resting-penumbra-blur)
+      var(--semantic-elevation-resting-penumbra-spread)
+      var(--semantic-elevation-resting-penumbra-color);
+}
+@utility shadow-elevation-raised {
+  box-shadow:
+    var(--semantic-elevation-raised-umbra-x)
+      var(--semantic-elevation-raised-umbra-y)
+      var(--semantic-elevation-raised-umbra-blur)
+      var(--semantic-elevation-raised-umbra-spread)
+      var(--semantic-elevation-raised-umbra-color),
+    var(--semantic-elevation-raised-penumbra-x)
+      var(--semantic-elevation-raised-penumbra-y)
+      var(--semantic-elevation-raised-penumbra-blur)
+      var(--semantic-elevation-raised-penumbra-spread)
+      var(--semantic-elevation-raised-penumbra-color);
+}
+@utility shadow-elevation-suspended {
+  box-shadow:
+    var(--semantic-elevation-suspended-umbra-x)
+      var(--semantic-elevation-suspended-umbra-y)
+      var(--semantic-elevation-suspended-umbra-blur)
+      var(--semantic-elevation-suspended-umbra-spread)
+      var(--semantic-elevation-suspended-umbra-color),
+    var(--semantic-elevation-suspended-penumbra-x)
+      var(--semantic-elevation-suspended-penumbra-y)
+      var(--semantic-elevation-suspended-penumbra-blur)
+      var(--semantic-elevation-suspended-penumbra-spread)
+      var(--semantic-elevation-suspended-penumbra-color);
+}
+@utility shadow-elevation-levitating {
+  box-shadow:
+    var(--semantic-elevation-levitating-umbra-x)
+      var(--semantic-elevation-levitating-umbra-y)
+      var(--semantic-elevation-levitating-umbra-blur)
+      var(--semantic-elevation-levitating-umbra-spread)
+      var(--semantic-elevation-levitating-umbra-color),
+    var(--semantic-elevation-levitating-penumbra-x)
+      var(--semantic-elevation-levitating-penumbra-y)
+      var(--semantic-elevation-levitating-penumbra-blur)
+      var(--semantic-elevation-levitating-penumbra-spread)
+      var(--semantic-elevation-levitating-penumbra-color);
+}
+@utility shadow-elevation-floating {
+  box-shadow:
+    var(--semantic-elevation-floating-umbra-x)
+      var(--semantic-elevation-floating-umbra-y)
+      var(--semantic-elevation-floating-umbra-blur)
+      var(--semantic-elevation-floating-umbra-spread)
+      var(--semantic-elevation-floating-umbra-color),
+    var(--semantic-elevation-floating-penumbra-x)
+      var(--semantic-elevation-floating-penumbra-y)
+      var(--semantic-elevation-floating-penumbra-blur)
+      var(--semantic-elevation-floating-penumbra-spread)
+      var(--semantic-elevation-floating-penumbra-color);
+}
+@utility shadow-elevation-transcending {
+  box-shadow:
+    var(--semantic-elevation-transcending-umbra-x)
+      var(--semantic-elevation-transcending-umbra-y)
+      var(--semantic-elevation-transcending-umbra-blur)
+      var(--semantic-elevation-transcending-umbra-spread)
+      var(--semantic-elevation-transcending-umbra-color),
+    var(--semantic-elevation-transcending-penumbra-x)
+      var(--semantic-elevation-transcending-penumbra-y)
+      var(--semantic-elevation-transcending-penumbra-blur)
+      var(--semantic-elevation-transcending-penumbra-spread)
+      var(--semantic-elevation-transcending-penumbra-color);
+}
+
+/*
+ * Z-index scale — added 2026-08-27, deliberately CSS-only, no tokens.json
+ * bucket. Full reasoning (why CSS-only, why role beats shadow rank,
+ * `toast`'s reserved base) in `docs/PLAN.md` §1.6's dated note.
+ *
+ * Role decides the tier (`overlay` < `modal` < `popover`, bases 100 apart);
+ * the offset is that component's own `shadow-elevation-*` rank (Carved=1
+ * ... Transcending=8), used only to tiebreak within a role, never to
+ * reorder roles.
+ */
+@utility z-index-overlay {
+  z-index: 100; /* role: overlay, no elevation rank -- Scrim */
+}
+@utility z-index-modal {
+  z-index: calc(
+    200 + 5
+  ); /* role: modal, rank 5 (suspended) -- Dialog.Content */
+}
+@utility z-index-popover {
+  /* role: popover, rank 4 (raised) -- SelectInput, FilterMenu, SearchInput's drawer */
+  z-index: calc(300 + 4);
+}
+@utility z-index-persistent-tray {
+  /* role: persistent-tray, no elevation rank -- a fixed, non-modal,
+     always-present disclosure (e.g. apps/locator's PrototypeInfoTray),
+     distinct from every role above: it must sit above ordinary page
+     content but stay below an open Dialog (z-index-modal, 205) so that
+     modal still correctly covers it, and below popover (304) too since a
+     transient anchored surface should never render under it. */
+  z-index: 150;
+}
+
+/*
+ * Dialog fade `@keyframes` -- added 2026-09-23. MUST live in this real,
+ * build-time stylesheet, not a component-rendered `<style>` tag (tried
+ * that first and reverted it): React 19 treats a `<style>` element as a
+ * managed "Resource" and garbage-collects its underlying DOM node once
+ * it decides the owning fiber is no longer rendering it. Radix's own
+ * `Presence` keeps `Dialog.Content`'s DOM node alive past that point
+ * specifically so its exit animation can play, but that trick only
+ * covers the element Presence directly manages -- it doesn't stop React
+ * from independently reclaiming a sibling `<style>` resource on the same
+ * pass. Confirmed live: the `@keyframes` (and thus the animation itself)
+ * silently vanished the instant Content's `data-state` flipped to
+ * "closed", even though Content's own node correctly stayed mounted and
+ * kept reporting the (now-dead) animation name in its computed style.
+ * A plain global rule here has no such lifecycle to be cleaned up.
+ */
+@keyframes dialog-scrim-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes dialog-scrim-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes dialog-content-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes dialog-content-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}

@@ -1,0 +1,319 @@
+/* Mobile advisor profile pages' "New Client Inquiry" link (see
+   AdvisorHero.tsx's `scrollToFormHref`) scrolls to a same-page anchor
+   on wider mobile/tablet widths (>=500px) -- plain CSS `scroll-behavior:
+   smooth`, not a JS `scrollIntoView({behavior:'smooth'})` call, since a
+   real `<a href="#...">` already does the scroll natively with zero JS;
+   this just upgrades the jump to an animated one. Global on `html`
+   (this file's own established home for page-root CSS, see its other
+   rules below) rather than scoped to one page, since any future
+   same-page anchor link in this app should get the same smooth
+   behavior for free. Baseline Widely Available, no fallback needed --
+   an unsupported browser just gets the instant jump every anchor link
+   already had. */
+html {
+  scroll-behavior: smooth;
+}
+
+/* View Transition pseudo-elements are generated on `document`, not scoped
+   to wherever a `view-transition-name` is declared, so this override lives
+   in its own global stylesheet rather than a component-local <style> block.
+   Disables the morph/cross-fade animation for users who've asked for
+   reduced motion; the DOM update (route change) itself still happens.
+
+   `!important` is deliberate, not a shortcut -- it's what lets this
+   kill-switch beat ANY future view-transition rule added anywhere in the
+   app (e.g. the results-content slide rules below, or Start.tsx/
+   InProgress.tsx's own `advisor-search-*` names), no matter how specific,
+   without this file needing to know about them. The alternative is CSS
+   Cascade Layers (`@layer`) -- wrap every transition-animation rule in a
+   named layer and leave this block unlayered, since unlayered rules
+   always beat layered ones regardless of specificity/order. That gives
+   the same guarantee without `!important`, but only if every future
+   transition rule remembers to opt into a layer -- an unenforced
+   convention instead of a structural one, so `!important` was kept here
+   on purpose (per the user, 2026-09-19). Revisit if that convention ever
+   actually becomes a maintenance problem. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/*
+  Results.tsx's List/Map/Dual view switch (`[view-transition-name:results-
+  content]`) uses a directional push-slide instead of the UA stylesheet's
+  default cross-fade, per the user -- direction matches the corresponding
+  SegmentedControl/RadioGroup button's left-to-right order (List, Map,
+  Dual), driven by a `data-results-transition-direction` attribute
+  Results.tsx sets on `<html>` (the pseudo-element tree's real root, same
+  reason this file itself isn't scoped to a component) right before
+  calling `document.startViewTransition()`, and clears once the
+  transition's own `finished` promise settles.
+
+  `mix-blend-mode: normal` overrides the UA stylesheet's default
+  `plus-lighter` (which exists to make a *cross-fade*'s overlapping alpha
+  math look right) -- a push-slide has no fading/overlap to correct for
+  (old and new tile the box edge-to-edge at every frame, never
+  overlapping), so plain alpha compositing is what's wanted instead;
+  leaving `plus-lighter` in place here would tint the slide toward white
+  wherever the two snapshots' edges anti-alias against each other.
+  `overflow: hidden` on the image-pair is already the UA stylesheet's own
+  default (confirmed in Chrome/Firefox/Safari devtools), but is repeated
+  explicitly rather than relied on silently, since it's load-bearing here
+  (without it, the sliding-out/in snapshot would spill outside its own
+  box while off-screen instead of being clipped to it).
+*/
+::view-transition-image-pair(results-content) {
+  overflow: hidden;
+}
+
+::view-transition-old(results-content),
+::view-transition-new(results-content) {
+  animation-duration: 300ms;
+  animation-timing-function: ease-in-out;
+  mix-blend-mode: normal;
+}
+
+html[data-results-transition-direction='forward']::view-transition-old(
+    results-content
+  ) {
+  animation-name: results-view-slide-out-to-left;
+}
+html[data-results-transition-direction='forward']::view-transition-new(
+    results-content
+  ) {
+  animation-name: results-view-slide-in-from-right;
+}
+html[data-results-transition-direction='backward']::view-transition-old(
+    results-content
+  ) {
+  animation-name: results-view-slide-out-to-right;
+}
+html[data-results-transition-direction='backward']::view-transition-new(
+    results-content
+  ) {
+  animation-name: results-view-slide-in-from-left;
+}
+
+@keyframes results-view-slide-out-to-left {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes results-view-slide-in-from-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes results-view-slide-out-to-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes results-view-slide-in-from-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+/*
+  AdvisorHero.tsx's mobile Expanded<->Collapsed scroll transition (see its
+  own `advisor-hero-mobile-*` view-transition-names) -- per the user, the
+  portrait/name/underline should start morphing a fraction of a second
+  before the background bar's own shape change, not every piece moving in
+  lockstep. Delayed on all three of the bar's own pseudo-elements together
+  -- `::view-transition-group()` is what animates its size/position,
+  `::view-transition-old()`/`::view-transition-new()` do the old/new
+  cross-fade -- so they stay in sync with EACH OTHER, just started later
+  relative to the (undelayed, UA-default-timed) avatar/name/underline
+  groups. `animation-duration` is shortened on the delayed bar so it
+  doesn't run drastically longer than the undelayed groups' own UA-default
+  ~250ms -- 160ms delay + 140ms duration lands its own finish ~50ms after
+  theirs, a deliberate (per the user, widened from an initial, barely-
+  perceptible 90ms) short trailing beat rather than a simultaneous finish.
+
+  `html[data-stuck-transition-direction="stuck"]` -- COLLAPSING only
+  (useStuckSentinel.ts sets this right before the transition starts, see
+  its own comment), not the reverse. Letting the box lag behind on this
+  direction reads fine: it's already the larger of the two shapes and
+  only needs to shrink once its shrinking contents have cleared out of
+  the way. Letting it lag while EXPANDING (unstuck) does not -- confirmed
+  live (Playwright), the portrait/name grow to their full expanded size
+  while the still-small collapsed box hasn't started resizing yet, so
+  they visibly spill past its edges for a beat. Unscoped, this rule
+  applied to both directions; scoping it to "stuck" only drops the
+  expand direction back to the undelayed, UA-default ~250ms every group
+  already uses, so nothing there can outgrow its own box.
+*/
+html[data-stuck-transition-direction='stuck']::view-transition-group(
+    advisor-hero-mobile-bar
+  ),
+html[data-stuck-transition-direction='stuck']::view-transition-old(
+    advisor-hero-mobile-bar
+  ),
+html[data-stuck-transition-direction='stuck']::view-transition-new(
+    advisor-hero-mobile-bar
+  ) {
+  animation-delay: 160ms;
+  animation-duration: 140ms;
+}
+
+/*
+  AdvisorHero.tsx's mobile "New Client Inquiry" link <-> AdvisorInquiry.tsx's
+  "Back to profile" link -- a real route change (`/advisor/:id` <->
+  `/advisor/:id/inquiry`), not a same-page anchor or in-place panel swap,
+  so this is React Router's `navigate(to, { viewTransition: true })`
+  (see AdvisorHero.tsx's own `navigateToInquiry` doc comment), not a
+  local `flushSync`/`document.startViewTransition()` call the way
+  `changeView`/Results.tsx's own manual version needs. Same directional
+  push-slide as `results-content` above, but on the *default* root pair
+  (`::view-transition-old(root)`/`::view-transition-new(root)`) since
+  there's no persistent shared element between these two distinct routes
+  to name the way `results-content` names one persistent element on a
+  single page -- per the user, 2026-09-25. Every rule below is scoped
+  behind `data-advisor-inquiry-transition-direction` (never a bare
+  `::view-transition-*(root)` selector), since `root` participates in
+  *every* view transition app-wide -- an unscoped rule here would slide
+  every other route change too, not just this one.
+*/
+html[data-advisor-inquiry-transition-direction='forward']::view-transition-old(
+    root
+  ),
+html[data-advisor-inquiry-transition-direction='backward']::view-transition-old(
+    root
+  ),
+html[data-advisor-inquiry-transition-direction='forward']::view-transition-new(
+    root
+  ),
+html[data-advisor-inquiry-transition-direction='backward']::view-transition-new(
+    root
+  ) {
+  animation-duration: 300ms;
+  animation-timing-function: ease-in-out;
+  mix-blend-mode: normal;
+}
+html[data-advisor-inquiry-transition-direction='forward']::view-transition-old(
+    root
+  ) {
+  animation-name: advisor-inquiry-slide-out-to-left;
+}
+html[data-advisor-inquiry-transition-direction='forward']::view-transition-new(
+    root
+  ) {
+  animation-name: advisor-inquiry-slide-in-from-right;
+}
+html[data-advisor-inquiry-transition-direction='backward']::view-transition-old(
+    root
+  ) {
+  animation-name: advisor-inquiry-slide-out-to-right;
+}
+html[data-advisor-inquiry-transition-direction='backward']::view-transition-new(
+    root
+  ) {
+  animation-name: advisor-inquiry-slide-in-from-left;
+}
+
+@keyframes advisor-inquiry-slide-out-to-left {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes advisor-inquiry-slide-in-from-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes advisor-inquiry-slide-out-to-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes advisor-inquiry-slide-in-from-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+/*
+  `/favorites`'s own mobile comparator (`FavoritesComparatorMobile.tsx`)
+  <-> whichever page launched it (Results/AdvisorProfile/LocationProfile,
+  via `ProspectPortal.tsx`'s/`ProspectPortalLite.tsx`'s own "View
+  favorites."/"See My Favorites" link) -- same default-root directional
+  push-slide as the `advisor-inquiry-*` rules just above (a separate,
+  identically-shaped set rather than reusing that attribute/those
+  keyframes, matching this file's own established one-set-per-feature
+  convention -- see `results-view-slide-*`'s own precedent), scoped to
+  mobile widths only, per the user, 2026-09-25: desktop's `/favorites`
+  renders a Dialog overlay instead (`Favorites.tsx`'s own `isDesktop`
+  branch), so `ProspectPortal.tsx`/`ProspectPortalLite.tsx` never set
+  this attribute above that width to begin with -- see their own
+  `navigateToFavorites` comments. The *backward* direction
+  (`Favorites.tsx`'s own `backWithSlide`) is a manual `document.
+  startViewTransition()` + `flushSync` call, not React Router's own
+  `viewTransition` navigate option, since it navigates via a history
+  delta (`navigate(-1)`), which that option doesn't support -- see its
+  own doc comment.
+*/
+/*
+  The origin page's Hero names its portrait/name (`advisor-portrait-*`,
+  `location-*`, `advisor-hero-mobile-*`) for card-to-profile morphs, but
+  `/favorites` has no counterpart for them -- left named, each would get
+  its own unpaired group and fade while the rest of the page slides.
+  `!important` beats the inline `style` those names are set with.
+*/
+html[data-favorites-transition-direction]
+  :is(
+    [style*='view-transition-name'],
+    [class*='view-transition-name:advisor-hero-mobile']
+  ) {
+  view-transition-name: none !important;
+}
+html[data-favorites-transition-direction='forward']::view-transition-old(root),
+html[data-favorites-transition-direction='backward']::view-transition-old(root),
+html[data-favorites-transition-direction='forward']::view-transition-new(root),
+html[data-favorites-transition-direction='backward']::view-transition-new(
+    root
+  ) {
+  animation-duration: 300ms;
+  animation-timing-function: ease-in-out;
+  mix-blend-mode: normal;
+}
+html[data-favorites-transition-direction='forward']::view-transition-old(root) {
+  animation-name: favorites-slide-out-to-left;
+}
+html[data-favorites-transition-direction='forward']::view-transition-new(root) {
+  animation-name: favorites-slide-in-from-right;
+}
+html[data-favorites-transition-direction='backward']::view-transition-old(
+    root
+  ) {
+  animation-name: favorites-slide-out-to-right;
+}
+html[data-favorites-transition-direction='backward']::view-transition-new(
+    root
+  ) {
+  animation-name: favorites-slide-in-from-left;
+}
+
+@keyframes favorites-slide-out-to-left {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes favorites-slide-in-from-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes favorites-slide-out-to-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes favorites-slide-in-from-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
